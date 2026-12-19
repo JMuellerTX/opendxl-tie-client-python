@@ -7,7 +7,6 @@ from __future__ import absolute_import
 
 import base64
 import binascii
-import json
 
 from dxlbootstrap.client import Client
 from dxlbootstrap.util import MessageUtils
@@ -277,7 +276,7 @@ class TieClient(Client):
         }
 
         # Set the payload
-        event.payload = json.dumps(payload_dict)
+        MessageUtils.dict_to_json_payload(event, payload_dict)
 
         # Send the event
         self._dxl_client.send_event(event)
@@ -807,4 +806,6 @@ class TieClient(Client):
 
     @staticmethod
     def valid_parameter(constant, value):
+        if isinstance(value, bool):
+            return False
         return value in [getattr(constant, key) for key in dir(constant) if not key.startswith('__')]

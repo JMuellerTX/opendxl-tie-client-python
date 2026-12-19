@@ -171,6 +171,34 @@ class TestReputationChangeCallback(TestCase):
             test_event
         )
 
+    def test_repchangecallback_handles_null_sections(self):
+        class MyReputationChangeCallback(ReputationChangeCallback):
+            def __init__(self):
+                super(MyReputationChangeCallback, self).__init__()
+                self.rep_change_dict_received = None
+
+            def on_reputation_change(self, rep_change_dict, original_event):
+                self.rep_change_dict_received = rep_change_dict
+
+        payload = {
+            RepChangeEventProp.NEW_REPUTATIONS: None,
+            RepChangeEventProp.OLD_REPUTATIONS: {"reputations": None},
+            FileRepChangeEventProp.RELATIONSHIPS: {"certificate": None},
+            RepChangeEventProp.UPDATE_TIME: 1409851328
+        }
+        event = Event(TEST_TOPIC)
+        event.payload = json.dumps(payload).encode(encoding="UTF-8")
+
+        cb = MyReputationChangeCallback()
+        cb.on_event(event)
+        self.assertEqual(cb.rep_change_dict_received[RepChangeEventProp.UPDATE_TIME], 1409851328)
+        self.assertIsNone(cb.rep_change_dict_received[RepChangeEventProp.NEW_REPUTATIONS])
+
+        payload[FileRepChangeEventProp.RELATIONSHIPS] = None
+        event.payload = json.dumps(payload).encode(encoding="UTF-8")
+        cb.on_event(event)
+        self.assertIsNone(cb.rep_change_dict_received[FileRepChangeEventProp.RELATIONSHIPS])
+
 
 class TestDetectionCallback(TestCase):
 

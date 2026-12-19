@@ -161,29 +161,30 @@ class ReputationChangeCallback(EventCallback):
 
         # Transform new reputations
         if RepChangeEventProp.NEW_REPUTATIONS in rep_change_dict:
-            if "reputations" in rep_change_dict[RepChangeEventProp.NEW_REPUTATIONS]:
+            new_reps = rep_change_dict[RepChangeEventProp.NEW_REPUTATIONS]
+            if isinstance(new_reps, dict) and isinstance(new_reps.get("reputations"), list):
                 rep_change_dict[RepChangeEventProp.NEW_REPUTATIONS] = \
-                    TieClient._transform_reputations(
-                        rep_change_dict[RepChangeEventProp.NEW_REPUTATIONS]["reputations"])
+                    TieClient._transform_reputations(new_reps["reputations"])
 
         # Transform old reputations
         if RepChangeEventProp.OLD_REPUTATIONS in rep_change_dict:
-            if "reputations" in rep_change_dict[RepChangeEventProp.OLD_REPUTATIONS]:
+            old_reps = rep_change_dict[RepChangeEventProp.OLD_REPUTATIONS]
+            if isinstance(old_reps, dict) and isinstance(old_reps.get("reputations"), list):
                 rep_change_dict[RepChangeEventProp.OLD_REPUTATIONS] = \
-                    TieClient._transform_reputations(
-                        rep_change_dict[RepChangeEventProp.OLD_REPUTATIONS]["reputations"])
+                    TieClient._transform_reputations(old_reps["reputations"])
 
         # Transform relationships
         if FileRepChangeEventProp.RELATIONSHIPS in rep_change_dict:
             relationships_dict = rep_change_dict[FileRepChangeEventProp.RELATIONSHIPS]
-            if "certificate" in relationships_dict:
-                cert_dict = relationships_dict["certificate"]
-                if "hashes" in cert_dict:
-                    cert_dict["hashes"] = \
-                        TieClient._transform_hashes(cert_dict["hashes"])
-                if "publicKeySha1" in cert_dict:
-                    cert_dict["publicKeySha1"] = \
-                        TieClient._base64_to_hex(cert_dict["publicKeySha1"])
+            if isinstance(relationships_dict, dict):
+                cert_dict = relationships_dict.get("certificate")
+                if isinstance(cert_dict, dict):
+                    if isinstance(cert_dict.get("hashes"), list):
+                        cert_dict["hashes"] = \
+                            TieClient._transform_hashes(cert_dict["hashes"])
+                    if cert_dict.get("publicKeySha1") is not None:
+                        cert_dict["publicKeySha1"] = \
+                            TieClient._base64_to_hex(cert_dict["publicKeySha1"])
 
         # Transform certificate public-key SHA-1 (if applicable)
         if CertRepChangeEventProp.PUBLIC_KEY_SHA1 in rep_change_dict:

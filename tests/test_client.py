@@ -462,3 +462,66 @@ class TestTransforms(BaseClientTest):
         transformed_reps = TieClient._transform_reputations(payload_reps_dict_input_or)
 
         self.assertDictEqual(transformed_reps, payload_reps_dict_expected_or)
+
+
+class TestTie5Readiness(BaseClientTest):
+
+    def test_valid_parameter_rejects_bool(self):
+        self.assertTrue(TieClient.valid_parameter(TrustLevel, TrustLevel.NOT_SET))
+        self.assertTrue(TieClient.valid_parameter(TrustLevel, TrustLevel.KNOWN_MALICIOUS))
+        self.assertFalse(TieClient.valid_parameter(TrustLevel, False))
+        self.assertFalse(TieClient.valid_parameter(TrustLevel, True))
+        self.assertFalse(TieClient.valid_parameter(FileType, False))
+        self.assertFalse(TieClient.valid_parameter(FileType, True))
+
+    def test_sha256_only_get_file_reputation_and_external_report(self):
+        import json
+        from dxlclient.message import Response
+
+        sent_events = []
+        sent_requests = []
+
+        class FakeDxlClient(object):
+            def send_event(self, event):
+                sent_events.append(event)
+
+            def sync_request(self, request, timeout=None):  # pylint: disable=unused-argument
+                sent_requests.append(request)
+                resp = Response(request)
+                resp.payload = json.dumps({"reputations": []}).encode("utf-8")
+                return resp
+
+        sha256_hex = FILE_NOTEPAD_EXE_HASH_DICT[HashType.SHA256]
+        tie_client = TieClient(FakeDxlClient())
+
+        result = tie_client.get_file_reputation({HashType.SHA256: sha256_hex})
+        self.assertEqual(result, {})
+        req_payload = json.loads(sent_requests[0].payload.decode("utf-8"))
+        self.assertEqual(req_payload["scanType"], 3)
+        self.assertEqual(len(req_payload["hashes"]), 1)
+        self.assertEqual(req_payload["hashes"][0]["type"], HashType.SHA256)
+        self.assertEqual(
+            TieClient._base64_to_hex(req_payload["hashes"][0]["value"]),
+            sha256_hex
+        )
+
+        tie_client.set_external_file_reputation(
+            TrustLevel.NOT_SET,
+            {HashType.SHA256: sha256_hex},
+            file_type=FileType.PEEXE,
+            filename="sample.exe",
+            comment="TIE 5.0 SHA-256 test"
+        )
+        self.assertEqual(len(sent_events), 1)
+        self.assertIsInstance(sent_events[0].payload, bytes)
+        ext_payload = json.loads(sent_events[0].payload.decode("utf-8"))
+        self.assertEqual(ext_payload["file"]["reputation"]["score"], TrustLevel.NOT_SET)
+        self.assertEqual(ext_payload["file"]["hashes"], {HashType.SHA256: sha256_hex})
+        self.assertEqual(ext_payload["provider"]["id"], FileProvider.EXTERNAL)
+
+        with self.assertRaises(ValueError):
+            tie_client.set_external_file_reputation(False, {HashType.SHA256: sha256_hex})
+        with self.assertRaises(ValueError):
+            tie_client.set_external_file_reputation(
+                TrustLevel.NOT_SET, {HashType.SHA256: sha256_hex}, file_type=True
+            )
